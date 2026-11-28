@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Logica de identidades: alta directa, solicitud firmada (HMAC), cambio de estado e invitaciones.
 """Ciclo de vida de identidades técnicas: solicitud, aprobación, revocación.
 
 Usado por la API y por la línea de comandos del servidor (misma lógica, misma auditoría).
@@ -13,7 +14,9 @@ ROLES = ("admin", "cerebro", "agente")
 
 
 class Rechazo(ValueError):
+    """Error de negocio con codigo HTTP."""
     def __init__(self, codigo, mensaje):
+        """Guarda el mensaje y el codigo."""
         super().__init__(mensaje)
         self.codigo = codigo
 
@@ -75,6 +78,7 @@ def solicitar(bd, paquete, solicitud):
 
 
 def cambiar(bd, identificador, estado, actor):
+    """Cambia el estado de una identidad si la transicion es valida."""
     permitidos = {"aprobada": ("pendiente",), "revocada": ("pendiente", "aprobada")}[estado]
     with bd.transaccion() as db:
         fila = db.execute("SELECT estado FROM identidades WHERE id=?", (identificador,)).fetchone()
@@ -91,6 +95,7 @@ def cambiar(bd, identificador, estado, actor):
 
 
 def listar(bd):
+    """Identidades sin el resumen del token."""
     with bd.conexion() as db:
         return [dict(f) for f in db.execute(
             "SELECT id,equipo,rol,estado,origen,creada,aprobada,ultimo FROM identidades ORDER BY equipo,rol")]
@@ -98,6 +103,8 @@ def listar(bd):
 
 def invitar(bd, rol, horas, actor):
     """Código de un solo uso; se muestra una vez y se guarda solo su resumen."""
+    # [REVISION-SEGURIDAD] (baja) Codigo de invitacion de 32 bits (4 grupos hex de 2 bytes). Esta protegido por la
+    # prueba HMAC del paquete, pero conviene mas entropia o limite de intentos.
     codigo = "-".join(secrets.token_hex(2).upper() for _ in range(4))
     vence = time.time() + horas * 3600
     with bd.transaccion() as db:

@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Composicion de la app FastAPI a partir de los modulos registrados (CORS, rutas, estaticos).
 """Composición de la plataforma a partir de los módulos registrados.
 
 Laboratorio: python -m uvicorn backend.main:app (identidades por SIDP_IDENTIDADES).
@@ -29,10 +30,12 @@ def preparar(directorio=None, paquete=None, modulos=None):
 
 
 def crear_app(modulos=None):
+    """Crea la aplicacion FastAPI con ciclo de vida, CORS y rutas de cada modulo."""
     modulos = modulos or registrados()
 
     @asynccontextmanager
     async def ciclo_de_vida(app):
+        """Prepara la base y ejecuta al_iniciar de cada modulo."""
         ctx = preparar(paquete=configuracion.cargar_paquete(), modulos=modulos)
         app.state.contexto = ctx
         for modulo in modulos:
@@ -44,6 +47,8 @@ def crear_app(modulos=None):
 
     app = FastAPI(title="SIDP - Plataforma", version=VERSION, lifespan=ciclo_de_vida,
                   description="Sistema Integral Delfino Pando: autoridad de datos y permisos")
+    # [REVISION-SEGURIDAD] (baja) allow_credentials=True con origenes de SIDP_ORIGINS: si alguien configura '*' se
+    # aceptan credenciales desde cualquier origen. Validar que no se use comodin.
     app.add_middleware(CORSMiddleware, allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
                        allow_origins=os.environ.get("SIDP_ORIGINS", "http://localhost:8000").split(","))
     for modulo in modulos:
@@ -55,8 +60,10 @@ def crear_app(modulos=None):
     else:
         @app.get("/")
         def inicio():
+            """Respuesta de la raiz sin interfaz compilada."""
             return {"mensaje": "SIDP API activa. Interfaz gráfica no compilada aún."}
     return app
 
 
+# [REVISION-OPTIMIZAR] (baja) La app se crea al importar el modulo (tambien lo importan CLI y herramientas).
 app = crear_app()

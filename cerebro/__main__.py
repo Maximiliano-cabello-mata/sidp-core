@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Proceso cerebro: crea un plan de un paso (--clave) o consume eventos propios (--servicio).
 """Plan mínimo de un paso, reiniciable usando la misma clave."""
 import argparse
 import json
@@ -11,6 +12,7 @@ from contratos.v1 import NuevaTarea
 
 
 def main(argumentos=None):
+    """CLI del cerebro."""
     parser = argparse.ArgumentParser(prog='sidp cerebro', description="Crear un plan técnico SIDP de un paso")
     modo = parser.add_mutually_exclusive_group(required=True)
     modo.add_argument("--clave", help="Reutilizar al reanudar el mismo plan")

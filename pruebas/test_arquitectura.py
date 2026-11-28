@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Pruebas de arquitectura: cola, fronteras de importacion, migraciones y API.
 import ast
 import json
 import sqlite3
@@ -13,10 +14,12 @@ from contratos.v1 import NuevaTarea, Resultado
 
 @pytest.fixture
 def almacen(tmp_path):
+    """Funcion auxiliar (fixture o utilidad de prueba): almacen."""
     return Almacen(tmp_path / 'cola.db')
 
 
 def test_persistencia_e_idempotencia(almacen):
+    """Prueba: persistencia e idempotencia."""
     tarea = almacen.crear('admin', NuevaTarea(clave='uno'))
     reiniciado = Almacen(almacen.ruta)
     assert reiniciado.crear('admin', NuevaTarea(clave='uno'))['id'] == tarea['id']
@@ -25,6 +28,7 @@ def test_persistencia_e_idempotencia(almacen):
 
 
 def test_reserva_exclusiva_concurrente(almacen):
+    """Prueba: reserva exclusiva concurrente."""
     almacen.crear('admin', NuevaTarea(clave='uno'))
     for nombre in ['a', 'b']:
         almacen.registrar(nombre, ['diagnostico.echo'])
@@ -34,6 +38,7 @@ def test_reserva_exclusiva_concurrente(almacen):
 
 
 def test_reserva_vencida_y_resultado_duplicado(almacen):
+    """Prueba: reserva vencida y resultado duplicado."""
     almacen.crear('admin', NuevaTarea(clave='uno'))
     almacen.registrar('a', ['diagnostico.echo'])
     viejo = almacen.reclamar('a')
@@ -50,6 +55,7 @@ def test_reserva_vencida_y_resultado_duplicado(almacen):
 
 
 def test_limite_de_reintentos(almacen):
+    """Prueba: limite de reintentos."""
     almacen.crear('admin', NuevaTarea(clave='uno'))
     almacen.registrar('a', ['diagnostico.echo'])
     for _ in range(3):
@@ -61,6 +67,7 @@ def test_limite_de_reintentos(almacen):
 
 
 def importaciones(carpeta):
+    """Funcion auxiliar (fixture o utilidad de prueba): importaciones."""
     for archivo in Path(carpeta).rglob('*.py'):
         for nodo in ast.walk(ast.parse(archivo.read_text(encoding='utf-8'))):
             if isinstance(nodo, ast.Import):
@@ -77,10 +84,12 @@ def importaciones(carpeta):
     ('contratos', {'backend', 'cerebro', 'agente', 'sidp', 'comun'}),
 ])
 def test_fronteras_de_importacion(carpeta, prohibidas):
+    """Prueba: fronteras de importacion."""
     assert not set(importaciones(carpeta)) & prohibidas
 
 
 def test_migraciones_por_modulo(tmp_path):
+    """Prueba: migraciones por modulo."""
     ruta = tmp_path / 'b.db'
     BaseDatos(ruta, [Modulo('demo', '1', 'x', ('CREATE TABLE a(x);', 'CREATE TABLE b(x);'))])
     bd = BaseDatos(ruta)
@@ -92,6 +101,7 @@ def test_migraciones_por_modulo(tmp_path):
 
 
 def test_adopta_cola_de_laboratorio(tmp_path):
+    """Prueba: adopta cola de laboratorio."""
     ruta = tmp_path / 'orquestacion.db'
     with sqlite3.connect(ruta) as db:
         db.executescript("CREATE TABLE dispositivos(id TEXT PRIMARY KEY, capacidades TEXT NOT NULL, ultimo REAL NOT NULL);"
@@ -105,6 +115,7 @@ def test_adopta_cola_de_laboratorio(tmp_path):
 
 
 def test_api_sin_cerebro_y_agente_persistente(tmp_path, monkeypatch):
+    """Prueba: api sin cerebro y agente persistente."""
     monkeypatch.setenv('SIDP_DATA_DIR', str(tmp_path))
     monkeypatch.setenv('SIDP_IDENTIDADES', json.dumps({
         'operador': {'rol': 'admin', 'token': 'test-admin'},

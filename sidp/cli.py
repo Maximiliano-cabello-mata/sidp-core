@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] CLI de sidp.exe: iniciar, crear-instalacion, unirse, estado, identidades, invitacion, respaldo y roles.
 """Línea de comandos de sidp.exe. Sin argumentos equivale a "sidp iniciar"."""
 import argparse
 import json
@@ -17,6 +18,7 @@ AYUDA_INICIAL = """No hay configuración en {hogar}.
 
 
 def iniciar(args):
+    """Arranca el supervisor (y se une a la instalacion en el primer arranque)."""
     nodo = Nodo.cargar()
     if not nodo:
         paquete = configuracion.cargar_paquete()
@@ -36,6 +38,7 @@ def iniciar(args):
 
 
 def crear_instalacion(args):
+    """Crea una instalacion nueva en este servidor."""
     from sidp import instalacion
     resultado = instalacion.crear(args.nombre, args.puerto, tls=not args.sin_tls,
                                   con_agente=not args.sin_agente, equipo=args.equipo)
@@ -45,6 +48,7 @@ def crear_instalacion(args):
     if resultado['huella']:
         print(f'  Huella TLS:    {resultado["huella"]}')
     print(f'  Roles locales: {", ".join(resultado["roles"])}')
+    # [REVISION-SEGURIDAD] (baja) El token del operador se imprime en la consola (una vez, por diseno).
     print('\nToken del operador (se muestra una sola vez; también en credenciales/admin.json):')
     print(f'  {resultado["token_operador"]}')
     print('\nSiguientes pasos:\n  1. sidp iniciar               (arranca este servidor)'
@@ -54,6 +58,7 @@ def crear_instalacion(args):
 
 
 def unirse(args):
+    """Enrola este equipo en una instalacion."""
     paquete = configuracion.cargar_paquete(args.paquete)
     if not paquete:
         print('No se encontró instalacion.json; indique --paquete RUTA', file=sys.stderr)
@@ -66,6 +71,7 @@ def unirse(args):
 
 
 def estado(args):
+    """Diagnostico del nodo en JSON."""
     from sidp import instalacion
     paquete = configuracion.cargar_paquete()
     nodo = Nodo.cargar()
@@ -94,6 +100,7 @@ def _local():
 
 
 def identidades(args):
+    """Lista/aprueba/revoca identidades (servidor)."""
     from backend.modulos.identidad import servicio
     ctx = _local()
     if args.accion == 'listar':
@@ -108,6 +115,7 @@ def identidades(args):
 
 
 def invitacion(args):
+    """Crea un codigo de alta inmediata (servidor)."""
     from backend.modulos.identidad import servicio
     resultado = servicio.invitar(_local().bd, args.rol, args.horas, 'operador-local')
     print(f"Código de un solo uso para {resultado['rol']} (vigente {args.horas} h): {resultado['codigo']}")
@@ -116,17 +124,20 @@ def invitacion(args):
 
 
 def respaldo(args):
+    """Respaldo consistente de la base (servidor)."""
     from backend.respaldos import crear
     print(json.dumps(crear(_local().bd, args.destino), indent=2))
     return 0
 
 
 def _rol(nombre, *argumentos):
+    """Llama al arranque de un rol de sidp.roles."""
     from sidp import roles
     return getattr(roles, nombre)(*argumentos)
 
 
 def construir():
+    """Construye el parser de argumentos."""
     parser = argparse.ArgumentParser(prog='sidp', description='SIDP: plataforma, agente y cerebro en un ejecutable')
     sub = parser.add_subparsers(dest='orden')
     sub.add_parser('iniciar', help='Arranca los roles de este equipo (predeterminado)').set_defaults(funcion=iniciar)
@@ -174,6 +185,7 @@ def construir():
 
 
 def main(argumentos=None):
+    """Punto de entrada de sidp."""
     argumentos = sys.argv[1:] if argumentos is None else argumentos
     parser = construir()
     if argumentos and argumentos[0] == 'cerebro':  # Sus opciones las interpreta el propio rol.

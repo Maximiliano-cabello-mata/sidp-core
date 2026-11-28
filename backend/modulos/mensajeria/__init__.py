@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Outbox transaccional de eventos (salida_eventos) y su lectura por cursor.
 """Outbox transaccional: diario durable reproducible, sin broker externo."""
 import json
 import time
@@ -29,6 +30,7 @@ def publicar(db, tipo, correlacion, propietario, datos):
 
 
 def leer(bd, actor, despues=0, limite=100):
+    """Eventos posteriores a 'despues' (todos para admin, propios para otros roles)."""
     with bd.conexion() as db:
         if actor['rol'] == 'admin':
             filas = db.execute('SELECT * FROM salida_eventos WHERE secuencia>? ORDER BY secuencia LIMIT ?',
@@ -46,6 +48,7 @@ rutas = APIRouter(prefix='/api/v1', tags=['mensajería'])
 @rutas.get('/eventos', response_model=LoteEventos)
 def eventos(despues: int = Query(default=0, ge=0), limite: int = Query(default=100, ge=1, le=200),
             actor=Depends(requiere('admin', 'cerebro')), ctx=Depends(contexto)):
+    """Ruta GET /api/v1/eventos."""
     return leer(ctx.bd, actor, despues, limite)
 
 

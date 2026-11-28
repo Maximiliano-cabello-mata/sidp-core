@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Cliente HTTP (httpx) hacia la plataforma con certificado fijado y sin proxies del sistema.
 """Clientes HTTP hacia la plataforma con certificado fijado (pinning)."""
 import os
 import ssl
@@ -18,10 +19,12 @@ def contexto_tls(certificado_pem):
 
 
 def verificacion(paquete):
+    """Contexto TLS fijado si el paquete trae certificado; si no, verificacion normal."""
     return contexto_tls(paquete.certificado) if paquete and paquete.certificado else True
 
 
 def cliente(url, token=None, paquete=None, timeout=None):
+    """Cliente httpx validado (sin degradar a HTTP en instalaciones TLS)."""
     destino = httpx.URL(url)
     if destino.scheme not in ('http', 'https') or not destino.host or destino.userinfo:
         raise ValueError('URL de plataforma inválida')

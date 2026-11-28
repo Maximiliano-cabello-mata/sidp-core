@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Modulo escolar: alumnos y ciclos escolares (datos personales: CURP y nombres).
 """Módulo escolar (núcleo heredado): alumnos y ciclos escolares."""
 import sqlite3
 from typing import Optional
@@ -10,6 +11,7 @@ from backend.seguridad import administrador
 
 # Mismo esquema que el prototipo SQLAlchemy, para poder importar datos de laboratorio.
 MIGRACIONES = (
+    # [REVISION-SEGURIDAD] (baja) CURP y nombres de menores en claro en SQLite; definir politica de retencion y cifrado en reposo.
     """CREATE TABLE alumnos (
      id INTEGER PRIMARY KEY, curp VARCHAR(18) UNIQUE, nombre VARCHAR(100) NOT NULL,
      apellido_paterno VARCHAR(100) NOT NULL, apellido_materno VARCHAR(100), activo BOOLEAN NOT NULL DEFAULT 1);
@@ -20,6 +22,7 @@ MIGRACIONES = (
 
 
 class AlumnoCrear(BaseModel):
+    """Datos para registrar un alumno."""
     nombre: str = Field(..., max_length=100)
     apellido_paterno: str = Field(..., max_length=100)
     apellido_materno: Optional[str] = Field(None, max_length=100)
@@ -27,6 +30,7 @@ class AlumnoCrear(BaseModel):
 
 
 class AlumnoRespuesta(AlumnoCrear):
+    """Alumno registrado."""
     id: int
     activo: bool
 
@@ -50,12 +54,14 @@ def registrar_alumno(alumno: AlumnoCrear, actor=Depends(administrador), ctx=Depe
 
 @rutas.get("/api/alumnos", response_model=list[AlumnoRespuesta])
 def listar_alumnos(ctx=Depends(contexto)):
+    """Alumnos activos ordenados por id."""
     with ctx.bd.conexion() as db:
         return [dict(f) for f in db.execute("SELECT * FROM alumnos WHERE activo=1 ORDER BY id")]
 
 
 @rutas.get("/api/validar-curp/{curp}")
 def verificar_curp(curp: str):
+    """Validacion documental: 501 (fuera de alcance)."""
     raise HTTPException(501, "Validación documental fuera de alcance; conector existente es una simulación")
 
 

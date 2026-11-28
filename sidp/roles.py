@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Arranque de cada rol (plataforma con uvicorn, agente, cerebro) como proceso independiente.
 """Arranque de cada rol como proceso independiente."""
 import logging
 import os
@@ -8,6 +9,7 @@ registro = logging.getLogger('sidp.plataforma')
 
 
 def plataforma(anfitrion=None, puerto=None):
+    """Arranca la API (TLS si hay certificado) y el respondedor de descubrimiento."""
     registros.configurar('plataforma')
     paquete = configuracion.cargar_paquete()
     opciones = {}
@@ -31,10 +33,12 @@ def plataforma(anfitrion=None, puerto=None):
 
 
 def agente():
+    """Arranca el agente."""
     from agente.__main__ import main
     main()
 
 
 def cerebro(argumentos):
+    """Arranca el cerebro con sus argumentos."""
     from cerebro.__main__ import main
     main(argumentos)

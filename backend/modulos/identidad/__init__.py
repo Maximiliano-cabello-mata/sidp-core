@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Rutas del modulo identidad (enrolamiento, aprobacion, revocacion, invitaciones).
 """Módulo identidad: alta de equipos (enrolamiento), aprobación y revocación."""
 from fastapi import APIRouter, Depends, Header, HTTPException
 from backend.contexto import contexto
@@ -22,6 +23,7 @@ rutas = APIRouter(prefix="/api/v1", tags=["identidad"])
 
 
 def ejecutar(funcion, *args):
+    """Traduce servicio.Rechazo a HTTPException."""
     try:
         return funcion(*args)
     except servicio.Rechazo as error:
@@ -45,21 +47,25 @@ def estado(authorization: str = Header(default=""), ctx=Depends(contexto)):
 
 @rutas.get("/identidades", dependencies=[Depends(administrador)])
 def listar(ctx=Depends(contexto)):
+    """Lista las identidades (admin)."""
     return servicio.listar(ctx.bd)
 
 
 @rutas.post("/identidades/{identificador}/aprobar")
 def aprobar(identificador: str, actor=Depends(administrador), ctx=Depends(contexto)):
+    """Aprueba una identidad (admin)."""
     return ejecutar(servicio.cambiar, ctx.bd, identificador, "aprobada", actor["id"])
 
 
 @rutas.post("/identidades/{identificador}/revocar")
 def revocar(identificador: str, actor=Depends(administrador), ctx=Depends(contexto)):
+    """Revoca una identidad (admin)."""
     return ejecutar(servicio.cambiar, ctx.bd, identificador, "revocada", actor["id"])
 
 
 @rutas.post("/invitaciones")
 def invitar(datos: NuevaInvitacion, actor=Depends(administrador), ctx=Depends(contexto)):
+    """Crea una invitacion de un solo uso (admin)."""
     return servicio.invitar(ctx.bd, datos.rol, datos.horas, actor["id"])
 
 

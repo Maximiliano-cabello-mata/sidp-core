@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Exporta database/esquema_actual.sql a partir de las migraciones reales.
 """Exporta SQL revisable de las migraciones reales, sin secretos ni datos de usuario."""
 import tempfile
 from pathlib import Path
@@ -5,6 +6,7 @@ from backend.main import preparar
 
 
 def generar():
+    """SQL del esquema de una base nueva temporal."""
     with tempfile.TemporaryDirectory() as temporal:
         ctx = preparar(directorio=temporal)
         with ctx.bd.conexion() as db:

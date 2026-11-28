@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Fixture global: SIDP_HOME aislado en tmp_path para todas las pruebas.
 import pytest
 
 

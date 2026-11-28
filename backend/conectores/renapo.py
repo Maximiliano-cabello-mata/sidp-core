@@ -1,3 +1,6 @@
+# [REVISION-MUERTO] Import httpx sin uso.
+# [REVISION 2026-11-27] [REVISION-MUERTO] Conector RENAPO simulado: consultar_datos_renapo no se usa (la ruta /api/validar-curp responde 501)
+# y devuelve datos personales ficticios. httpx se importa sin uso. Candidato a borrar o a mover a un prototipo.
 import httpx
 import re
 
