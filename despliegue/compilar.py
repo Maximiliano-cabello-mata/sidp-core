@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Compila los ejecutables de SIDP (servidor y equipo) con PyInstaller.
 """Genera los ejecutables de SIDP con PyInstaller.
 
     python despliegue/compilar.py --tipo servidor         # SIDP-Servidor.exe (ADR-029)
@@ -52,6 +53,7 @@ def version_git():
 
 
 def validar_paquete(ruta):
+    """Comprueba que el paquete tenga instalacion, nombre y secreto."""
     datos = json.loads(Path(ruta).read_text(encoding='utf-8'))
     faltantes = {'instalacion', 'nombre', 'secreto'} - set(datos)
     if faltantes:
@@ -60,6 +62,7 @@ def validar_paquete(ruta):
 
 
 def main():
+    """CLI de compilacion."""
     parser = argparse.ArgumentParser(description='Compilar el ejecutable único de SIDP')
     parser.add_argument('--paquete', help='instalacion.json a incrustar (ejecutable preconfigurado)')
     parser.add_argument('--tipo', choices=sorted(TIPOS), default='generico')
@@ -83,6 +86,8 @@ def main():
     comando += ['--add-data', f'{compilacion}{os.pathsep}.']
     if args.paquete:
         datos = validar_paquete(args.paquete)
+        # [REVISION-SEGURIDAD] El ejecutable con --paquete contiene el secreto HMAC de la escuela: cualquiera que lo copie
+        # puede enrolar equipos (quedan pendientes salvo con invitacion). Documentado; tratarlo como credencial.
         comando += ['--add-data', f'{Path(args.paquete).resolve()}{os.pathsep}.']
         print(f'Incrustando instalación "{datos["nombre"]}" ({datos["instalacion"]})')
     comando.append(str(RAIZ / 'sidp' / entrada))

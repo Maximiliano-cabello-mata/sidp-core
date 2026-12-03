@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Creacion de instalaciones y enrolamiento de equipos (localizar, solicitar, esperar aprobacion).
 """Creación de una instalación nueva en el servidor y alta de equipos (enrolamiento)."""
 import time
 import uuid
@@ -44,6 +45,7 @@ def crear(nombre, puerto=configuracion.PUERTO_PLATAFORMA, tls=True, con_agente=T
 
 
 def localizar(paquete, url=None):
+    """URL de la plataforma comprobada con /latido."""
     url = url or paquete.url or descubrimiento.buscar(paquete)
     if not url:
         raise ErrorInstalacion('No se encontró la plataforma en la red. Verifique que el servidor esté '
@@ -70,6 +72,8 @@ def solicitar(paquete, url, equipo, rol, invitacion=None):
         respuesta = cliente.post('/api/v1/enrolamiento/solicitud', json=datos.model_dump())
     if respuesta.status_code >= 400:
         raise ErrorInstalacion(f'Solicitud de {rol} rechazada ({respuesta.status_code}): '
+                               # [REVISION-BUG] (baja) Si la respuesta de error no es JSON (proxy, 502 HTML), respuesta.json() lanza otra excepcion
+                               # en vez de ErrorInstalacion.
                                f'{respuesta.json().get("detail", respuesta.text)}', respuesta.status_code)
     resultado = respuesta.json()
     credencial.identidad, credencial.url = resultado['id'], url
@@ -78,6 +82,7 @@ def solicitar(paquete, url, equipo, rol, invitacion=None):
 
 
 def estado(paquete, rol):
+    """Estado de la identidad de un rol ('desconocida' si falla)."""
     credencial = Credencial.cargar(rol)
     if not credencial:
         return None
@@ -87,6 +92,7 @@ def estado(paquete, rol):
 
 
 def unirse(paquete, roles, equipo=None, url=None, invitacion=None, esperar=True, aviso=None, pausa=5):
+    """Solicita identidad para cada rol y (opcional) espera la aprobacion."""
     aviso = aviso or (lambda texto: print(texto, flush=True))
     url = localizar(paquete, url)
     aviso(f'Plataforma "{paquete.nombre}" encontrada en {url}')
@@ -107,6 +113,7 @@ def unirse(paquete, roles, equipo=None, url=None, invitacion=None, esperar=True,
     if not esperar:
         return
     avisado = False
+    # [REVISION-BUG] (baja) Espera de aprobacion sin limite de tiempo ni manejo de errores de red dentro del bucle.
     while True:
         estados = {rol: estado(paquete, rol) for rol in roles if rol != 'plataforma'}
         if all(e == 'aprobada' for e in estados.values()):

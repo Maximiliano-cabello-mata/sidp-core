@@ -1,3 +1,5 @@
+# [REVISION 2026-11-27] Proceso agente: entrega resultados pendientes (SQLite local), envia latido con telemetria, reclama y ejecuta
+# tareas de capacidades autorizadas. Entradas: credencial/paquete del nodo. Salida: resultados a la plataforma.
 """Bucle del agente: entregar pendientes, reclamar, ejecutar y guardar antes de enviar."""
 import logging
 import sqlite3
@@ -12,21 +14,25 @@ from contratos.infraestructura import PoliticaNodo, motivo_bloqueo
 from contratos.v1 import Dispositivo, Resultado
 
 registro = logging.getLogger('sidp.agente')
+# [REVISION-MUERTO] ESPERA_MINIMA y ESPERA_MAXIMA no se usan (las esperas salen de comun.politicas.Transporte).
 ESPERA_MINIMA, ESPERA_MAXIMA = 2, 15
 SALIDA_CONFIGURACION = 3
 
 
 def preparar(db):
+    """Crea la tabla local de resultados pendientes."""
     db.execute('CREATE TABLE IF NOT EXISTS pendientes(id TEXT PRIMARY KEY,reserva TEXT,mensaje TEXT)')
 
 
 def registrar(cliente, recursos=False):
+    """Registra el dispositivo y sus capacidades en la plataforma."""
     respuesta = cliente.post('/api/v1/dispositivos/registro', json=Dispositivo(capacidades=list(CAPACIDADES), protocolo_recursos=recursos).model_dump())
     respuesta.raise_for_status()
 
 
 def entregar(cliente, db):
     # Los resultados se guardan antes de enviarse y sobreviven a un reinicio.
+    """Envia los resultados guardados y los borra al confirmarse; True si habia alguno."""
     filas = db.execute('SELECT id,reserva,mensaje FROM pendientes').fetchall()
     for identificador, reserva, mensaje in filas:
         respuesta = cliente.post(f'/api/v1/tareas/{identificador}/resultado',
@@ -62,6 +68,7 @@ def ciclo(cliente, db):
 
 
 def redescubrir(paquete):
+    """Busca la plataforma por UDP y guarda la nueva URL en nodo.json."""
     if not paquete:
         return None
     url = descubrimiento.buscar(paquete)
@@ -74,6 +81,7 @@ def redescubrir(paquete):
 
 
 def main():
+    """Bucle infinito del agente con reintentos acotados."""
     registros.configurar('agente')
     paquete = configuracion.cargar_paquete()
     url, token = red.resolver('agente', paquete)
@@ -83,6 +91,7 @@ def main():
         sys.exit(SALIDA_CONFIGURACION)
     politica_red = Transporte.cargar()
     fallos, espera = 0, politica_red.espera_minima_s
+    # [REVISION-BUG] (baja) 'with sqlite3.connect' confirma la transaccion pero NO cierra la conexion.
     with sqlite3.connect(rutas.datos_agente() / 'pendientes.db') as db:
         cliente = red.cliente(url, token, paquete)
         registro.info('Agente iniciado contra %s con %s', url, list(CAPACIDADES))

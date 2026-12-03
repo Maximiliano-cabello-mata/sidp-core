@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Autenticacion de identidades tecnicas por token Bearer (base o SIDP_IDENTIDADES) y roles.
 """Autenticación de identidades técnicas.
 
 Fuentes: identidades enroladas en la base (producción) y SIDP_IDENTIDADES (laboratorio
@@ -13,10 +14,14 @@ from comun.firma import resumen_token
 
 
 def _token(authorization):
+    """Token de una cabecera 'Bearer ...' ('' si no hay)."""
     return authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else ""
 
 
 def _laboratorio():
+    """Identidades de laboratorio desde SIDP_IDENTIDADES (JSON)."""
+    # [REVISION-SEGURIDAD] (baja) SIDP_IDENTIDADES (tokens en claro) tambien se acepta en una instalacion real si se
+    # define: es una puerta trasera de laboratorio. Ademas se parsea en cada peticion y un JSON invalido da 500.
     return json.loads(os.environ.get("SIDP_IDENTIDADES", "{}"))
 
 
@@ -27,6 +32,7 @@ def buscar(bd, token):
 
 
 def identidad(request: Request, authorization: str = Header(default="")):
+    """Dependencia FastAPI: resuelve la identidad del token o responde 401/503."""
     token = _token(authorization)
     laboratorio = _laboratorio()
     for nombre, datos in laboratorio.items():
@@ -49,12 +55,15 @@ def identidad(request: Request, authorization: str = Header(default="")):
 
 
 def permitir(actor, *roles):
+    """403 si el rol del actor no esta permitido."""
     if actor["rol"] not in roles:
         raise HTTPException(403, "Operación no autorizada")
 
 
 def requiere(*roles):
+    """Dependencia que exige uno de los roles."""
     def dependencia(actor=Depends(identidad)):
+        """Valida el rol del actor ya autenticado."""
         permitir(actor, *roles)
         return actor
     return dependencia

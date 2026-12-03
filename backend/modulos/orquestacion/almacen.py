@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Cola durable de tareas en SQLite: reservas con vencimiento, reintentos, politicas por nodo y outbox.
 """Cola durable de tareas técnicas. Transacciones cortas; sin efectos externos."""
 import json
 import time
@@ -7,6 +8,7 @@ from backend.modulos.mensajeria import MIGRACIONES as MIGRACIONES_MENSAJERIA, pu
 from comun.politicas import Cola
 from contratos.infraestructura import PoliticaNodo, Telemetria, motivo_bloqueo
 
+# [REVISION-MUERTO] RESERVA_SEGUNDOS no se usa (la reserva sale de politica.reserva_s).
 RESERVA_SEGUNDOS = 60
 INTENTOS_MAXIMOS = 3
 # Reparto (ADR-026): un agente cede una tarea sin destino si otro equipo disponible lleva menos.
@@ -47,15 +49,19 @@ MIGRACIONES = (
 
 
 class Conflicto(ValueError):
+    """Operacion incompatible con el estado actual (409)."""
     pass
 
 
 class Saturada(ValueError):
+    """Cola llena (429)."""
     pass
 
 
 class Almacen:
+    """Cola de tareas tecnicas sobre BaseDatos."""
     def __init__(self, destino, politica=None):
+        """Abre la base y aplica migraciones de mensajeria y orquestacion."""
         self.bd = destino if isinstance(destino, BaseDatos) else BaseDatos(destino)
         self.politica = politica or Cola.cargar()
         self.bd.migrar("mensajeria", MIGRACIONES_MENSAJERIA)
@@ -63,9 +69,11 @@ class Almacen:
         self.ruta = self.bd.ruta
 
     def conexion(self):
+        """Conexion a la base."""
         return self.bd.conexion()
 
     def evento(self, db, tipo, tarea, actor):
+        """Registra un evento de tarea y lo publica en el outbox."""
         db.execute("INSERT INTO eventos(tipo,tarea,actor,fecha) VALUES(?,?,?,?)",
                    (tipo, tarea, actor, time.time()))
 
@@ -73,12 +81,14 @@ class Almacen:
         publicar(db, tipo, tarea, propietario, {'ejecutor': actor})
 
     def registrar(self, actor, capacidades, recursos=False):
+        """Alta o actualizacion del dispositivo."""
         with self.bd.transaccion() as db:
             db.execute("INSERT INTO dispositivos(id,capacidades,ultimo,recursos) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                        "capacidades=excluded.capacidades, ultimo=excluded.ultimo, recursos=MAX(dispositivos.recursos,excluded.recursos)",
                        (actor, json.dumps(capacidades), time.time(), int(recursos)))
 
     def crear(self, actor, solicitud):
+        """Crea una tarea (idempotente por actor+clave)."""
         with self.bd.transaccion() as db:
             anterior = db.execute("SELECT * FROM tareas WHERE actor=? AND clave=?", (actor, solicitud.clave)).fetchone()
             if anterior:
@@ -97,6 +107,7 @@ class Almacen:
             return dict(db.execute("SELECT * FROM tareas WHERE id=?", (identificador,)).fetchone())
 
     def reclamar(self, actor):
+        """Recupera reservas vencidas y asigna la siguiente tarea compatible, o None."""
         with self.bd.transaccion() as db:
             dispositivo = db.execute("SELECT * FROM dispositivos WHERE id=?", (actor,)).fetchone()
             if not dispositivo:
@@ -136,6 +147,7 @@ class Almacen:
             return dict(db.execute("SELECT * FROM tareas WHERE id=?", (tarea['id'],)).fetchone())
 
     def completar(self, actor, identificador, resultado):
+        """Confirma el resultado de una reserva vigente."""
         with self.bd.transaccion() as db:
             tarea = db.execute("SELECT * FROM tareas WHERE id=?", (identificador,)).fetchone()
             if not tarea or tarea['dispositivo'] != actor or tarea['reserva'] != resultado.reserva:
@@ -196,15 +208,18 @@ class Almacen:
 
     @staticmethod
     def _politica(db, actor):
+        """Politica y revision de un nodo."""
         fila = db.execute('SELECT * FROM politicas_nodo WHERE dispositivo=?', (actor,)).fetchone()
         return {'revision': fila['revision'] if fila else 0,
                 'politica': PoliticaNodo.model_validate_json(fila['datos']) if fila else PoliticaNodo()}
 
     def politica_nodo(self, actor):
+        """Politica de un nodo (lectura)."""
         with self.bd.conexion() as db:
             return self._politica(db, actor)
 
     def cambiar_politica(self, actor, dispositivo, cambio):
+        """Cambia la politica con revision esperada."""
         with self.bd.transaccion() as db:
             if not db.execute('SELECT 1 FROM dispositivos WHERE id=?', (dispositivo,)).fetchone():
                 raise Conflicto('Dispositivo no registrado')
@@ -218,6 +233,7 @@ class Almacen:
             return {'revision': revision, 'politica': cambio.politica}
 
     def latido(self, actor, telemetria):
+        """Guarda la telemetria del nodo y devuelve su politica."""
         with self.bd.transaccion() as db:
             if not db.execute('SELECT 1 FROM dispositivos WHERE id=?', (actor,)).fetchone():
                 raise Conflicto('Registre el dispositivo primero')
@@ -227,6 +243,7 @@ class Almacen:
             return self._politica(db, actor)
 
     def renovar(self, actor, identificador, reserva):
+        """Extiende la reserva sin pasar la duracion maxima."""
         with self.bd.transaccion() as db:
             tarea = db.execute('SELECT * FROM tareas WHERE id=?', (identificador,)).fetchone()
             ahora = time.time()
@@ -248,6 +265,7 @@ class Almacen:
         return dict(tarea)
 
     def listar(self, actor):
+        """Ultimas 100 tareas visibles para el actor."""
         with self.bd.conexion() as db:
             if actor['rol'] == 'admin':
                 filas = db.execute("SELECT * FROM tareas ORDER BY creada DESC LIMIT 100").fetchall()

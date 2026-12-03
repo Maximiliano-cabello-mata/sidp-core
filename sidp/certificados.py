@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Certificado autofirmado EC P-256 de la instalacion y su huella SHA-256.
 """Certificado autofirmado de la instalación. Los equipos lo fijan desde el paquete."""
 import datetime
 import ipaddress
@@ -29,6 +30,7 @@ def generar(directorio, nombre, anios=10):
                    .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
                    .sign(clave, hashes.SHA256()))
     ruta_clave = directorio / "clave.pem"
+    # [REVISION-SEGURIDAD] (baja) En Windows la clave privada queda con los permisos heredados de la carpeta (sin chmod).
     ruta_clave.write_bytes(clave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                serialization.NoEncryption()))
     if os.name != "nt":
@@ -39,5 +41,6 @@ def generar(directorio, nombre, anios=10):
 
 
 def huella(pem):
+    """Huella SHA-256 del certificado PEM (AA:BB:...)."""
     certificado = x509.load_pem_x509_certificate(pem.encode())
     return certificado.fingerprint(hashes.SHA256()).hex(":").upper()

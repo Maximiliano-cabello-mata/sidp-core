@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Supervisor del nodo: un proceso hijo por rol con reinicio y espera creciente.
 """Supervisor del nodo: un proceso hijo por rol, reinicio con espera creciente.
 
 Procesos separados conservan el aislamiento (credencial, memoria y fallos por rol)
@@ -16,6 +17,7 @@ ESTABLE = 300
 
 
 def comando(rol):
+    """Linea de comandos del proceso hijo de un rol."""
     if rol not in ('plataforma', 'agente', 'cerebro'):
         raise ValueError('Rol de proceso desconocido')
     argumentos = [rol, '--servicio'] if rol == 'cerebro' else [rol]
@@ -25,10 +27,13 @@ def comando(rol):
 
 
 class Proceso:
+    """Estado de un proceso hijo supervisado."""
     def __init__(self, rol):
+        """Inicia el estado sin hijo."""
         self.rol, self.hijo, self.espera, self.proximo, self.inicio = rol, None, 1, 0.0, 0.0
 
     def revisar(self, ahora):
+        """Reinicia el hijo si termino y ya paso la espera."""
         if self.hijo and self.hijo.poll() is not None:
             codigo = self.hijo.returncode
             if ahora - self.inicio > ESTABLE:
@@ -44,6 +49,7 @@ class Proceso:
             self.hijo, self.inicio = subprocess.Popen(comando(self.rol)), ahora
 
     def detener(self):
+        """Termina el hijo (kill tras 10 s)."""
         if self.hijo and self.hijo.poll() is None:
             self.hijo.terminate()
             try:
@@ -53,11 +59,13 @@ class Proceso:
 
 
 def _terminar(*_):
+    """Manejador de SIGTERM: provoca KeyboardInterrupt."""
     raise KeyboardInterrupt
 
 
 def supervisar(roles):
     # La plataforma arranca primero; los demás reintentan solos hasta encontrarla.
+    """Bucle del supervisor hasta Ctrl+C o SIGTERM."""
     procesos = [Proceso(rol) for rol in sorted(roles, key=lambda r: r != 'plataforma')]
     signal.signal(signal.SIGTERM, _terminar)  # Apagado ordenado también desde el sistema operativo.
     registro.info('Nodo en marcha con roles: %s', ', '.join(roles))

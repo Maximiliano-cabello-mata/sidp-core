@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Configuracion de logging con rotacion acotada.
 """Registros con rotación acotada: no llenar discos pequeños."""
 import logging
 import sys
@@ -6,6 +7,7 @@ from comun import rutas
 
 
 def configurar(rol, nivel=logging.INFO):
+    """Configura consola y archivo rotativo una sola vez por proceso."""
     raiz = logging.getLogger()
     if getattr(raiz, '_sidp', False):
         return logging.getLogger(f'sidp.{rol}')

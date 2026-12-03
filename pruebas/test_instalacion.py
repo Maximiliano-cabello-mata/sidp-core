@@ -15,12 +15,14 @@ from sidp import certificados, instalacion
 
 
 def puerto_libre(tipo=socket.SOCK_STREAM):
+    """Funcion auxiliar (fixture o utilidad de prueba): puerto libre."""
     with socket.socket(socket.AF_INET, tipo) as s:
         s.bind(('127.0.0.1', 0))
         return s.getsockname()[1]
 
 
 def solicitud(paquete, equipo='aula-1', rol='agente', token='t' * 43, invitacion=None, sello=None, secreto=None):
+    """Funcion auxiliar (fixture o utilidad de prueba): solicitud."""
     datos = SolicitudIngreso(instalacion=paquete.instalacion, equipo=equipo, rol=rol,
                              token_resumen=firma.resumen_token(token), sello=sello or int(time.time()),
                              invitacion=invitacion, prueba='0' * 64)
@@ -30,12 +32,14 @@ def solicitud(paquete, equipo='aula-1', rol='agente', token='t' * 43, invitacion
 
 @pytest.fixture
 def servidor():
+    """Funcion auxiliar (fixture o utilidad de prueba): servidor."""
     resultado = instalacion.crear('Escuela de prueba', puerto=puerto_libre(), equipo='servidor')
     with TestClient(crear_app()) as cliente:
         yield cliente, resultado['paquete'], resultado['token_operador']
 
 
 def test_crear_instalacion_es_unica_y_completa(servidor, hogar_aislado):
+    """Prueba: crear instalacion es unica y completa."""
     _, paquete, _ = servidor
     assert configuracion.cargar_paquete().instalacion == paquete.instalacion
     assert configuracion.Nodo.cargar().roles == ['plataforma', 'agente']
@@ -46,6 +50,7 @@ def test_crear_instalacion_es_unica_y_completa(servidor, hogar_aislado):
 
 
 def test_enrolamiento_con_aprobacion_y_revocacion(servidor):
+    """Prueba: enrolamiento con aprobacion y revocacion."""
     cliente, paquete, operador = servidor
     token = firma.nuevo_token()
     respuesta = cliente.post('/api/v1/enrolamiento/solicitud', json=solicitud(paquete, token=token))
@@ -71,6 +76,7 @@ def test_enrolamiento_con_aprobacion_y_revocacion(servidor):
 
 
 def test_invitacion_de_un_solo_uso(servidor):
+    """Prueba: invitacion de un solo uso."""
     cliente, paquete, operador = servidor
     codigo = cliente.post('/api/v1/invitaciones', headers={'Authorization': f'Bearer {operador}'},
                           json={'rol': 'cerebro'}).json()['codigo']
@@ -83,6 +89,7 @@ def test_invitacion_de_un_solo_uso(servidor):
 
 
 def test_solicitudes_ajenas_rechazadas(servidor):
+    """Prueba: solicitudes ajenas rechazadas."""
     cliente, paquete, _ = servidor
     falsa = solicitud(paquete, secreto=firma.nuevo_secreto())
     assert cliente.post('/api/v1/enrolamiento/solicitud', json=falsa).status_code == 403
@@ -94,6 +101,7 @@ def test_solicitudes_ajenas_rechazadas(servidor):
 
 
 def test_protocolo_de_descubrimiento():
+    """Prueba: protocolo de descubrimiento."""
     paquete = Paquete('inst-1', 'Escuela', firma.nuevo_secreto(), puerto=8443)
     reto = 'abc'
     mensaje = json.dumps({'sidp': 'buscar', 'instalacion': 'inst-1', 'reto': reto}).encode()
@@ -109,6 +117,7 @@ def test_protocolo_de_descubrimiento():
 
 
 def test_descubrimiento_udp_real():
+    """Prueba: descubrimiento udp real."""
     paquete = Paquete('inst-udp', 'Escuela', firma.nuevo_secreto(), puerto=8443,
                       puerto_descubrimiento=puerto_libre(socket.SOCK_DGRAM))
     respondedor = descubrimiento.Respondedor(paquete, '127.0.0.1')
@@ -122,6 +131,7 @@ def test_descubrimiento_udp_real():
 
 
 def test_tls_fijado_y_enrolamiento_por_red(hogar_aislado):
+    """Prueba: tls fijado y enrolamiento por red."""
     resultado = instalacion.crear('Escuela TLS', puerto=puerto_libre(), equipo='servidor')
     paquete = resultado['paquete']
     tls = hogar_aislado / 'plataforma' / 'tls'
@@ -149,11 +159,13 @@ def test_tls_fijado_y_enrolamiento_por_red(hogar_aislado):
 
 
 def test_contexto_tls_rechaza_pem_invalido():
+    """Prueba: contexto tls rechaza pem invalido."""
     with pytest.raises(ssl.SSLError):
         red.contexto_tls('-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n')
 
 
 def test_supervisor_espera_tras_error_de_credencial(monkeypatch):
+    """Prueba: supervisor espera tras error de credencial."""
     import sys
     from sidp import supervisor
     monkeypatch.setattr(supervisor, 'comando', lambda rol: [sys.executable, '-c', 'import sys; sys.exit(3)'])

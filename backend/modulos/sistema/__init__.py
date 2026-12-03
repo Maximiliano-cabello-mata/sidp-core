@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Modulo sistema: latido publico, salud y tabla de auditoria.
 """Módulo sistema: salud, información de la instalación y bitácora común."""
 import shutil
 from pathlib import Path
@@ -32,6 +33,7 @@ def salud(ctx=Depends(contexto)):
         with ctx.bd.conexion() as db:
             db.execute("SELECT 1").fetchone()
     except Exception as error:
+        # [REVISION-SEGURIDAD] (baja) El texto de la excepcion de SQLite se devuelve al cliente (puede revelar rutas).
         raise HTTPException(503, f"Base de datos no disponible: {error}") from error
     estado = "verde" if libre >= DISCO_MINIMO else "amarillo"
     return {"estado": "vivo", "modo_supervivencia": estado, "disco_libre_mb": libre // 2**20,
@@ -40,6 +42,7 @@ def salud(ctx=Depends(contexto)):
 
 @rutas.get("/api/v1/sistema", dependencies=[Depends(administrador)])
 def informacion(ctx=Depends(contexto)):
+    """Version, modo y esquema de cada modulo (admin)."""
     return {"version": VERSION,
             "instalacion": ctx.paquete.nombre if ctx.paquete else None,
             "modo": "instalacion" if ctx.paquete else "laboratorio",

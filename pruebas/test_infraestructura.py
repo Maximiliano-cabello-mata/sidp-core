@@ -1,7 +1,9 @@
+# [REVISION 2026-11-27] Pruebas de infraestructura: limites, recursos, outbox, respaldo, TLS y API.
 import json
 import sqlite3
 import ssl
 from concurrent.futures import ThreadPoolExecutor
+# [REVISION-MUERTO] Path importado y no usado.
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
@@ -18,15 +20,18 @@ from contratos.infraestructura import CambiarPolitica, PoliticaNodo, Telemetria
 
 
 def muestra(cpu=1, ram=1024, disco=1024):
+    """Funcion auxiliar (fixture o utilidad de prueba): muestra."""
     return Telemetria(cpu_porcentaje=cpu, memoria_disponible_mb=ram, disco_libre_mb=disco)
 
 
 @pytest.fixture
 def cola(tmp_path):
+    """Funcion auxiliar (fixture o utilidad de prueba): cola."""
     return Almacen(tmp_path / 'cola.db', Cola(pendientes_maximos=2, ejecuciones_maximas=1))
 
 
 def test_limites_y_reintento_idempotente(cola):
+    """Prueba: limites y reintento idempotente."""
     uno = cola.crear('operador', NuevaTarea(clave='1'))
     cola.crear('operador', NuevaTarea(clave='2'))
     assert cola.crear('operador', NuevaTarea(clave='1'))['id'] == uno['id']
@@ -40,6 +45,7 @@ def test_limites_y_reintento_idempotente(cola):
 
 @pytest.mark.parametrize('telemetria', [muestra(cpu=99), muestra(ram=1), muestra(disco=1)])
 def test_recursos_y_caducidad(cola, telemetria):
+    """Prueba: recursos y caducidad."""
     cola.registrar('a', ['diagnostico.echo'], recursos=True)
     cola.crear('operador', NuevaTarea(clave='1'))
     assert cola.reclamar('a') is None  # Sin muestra no asignar.
@@ -54,6 +60,7 @@ def test_recursos_y_caducidad(cola, telemetria):
 
 
 def test_configuracion_optimista_y_pausa(cola):
+    """Prueba: configuracion optimista y pausa."""
     cola.registrar('a', ['diagnostico.echo'])
     cola.crear('operador', NuevaTarea(clave='1'))
     cambio = CambiarPolitica(revision_esperada=0, politica=PoliticaNodo(pausado=True))
@@ -65,6 +72,7 @@ def test_configuracion_optimista_y_pausa(cola):
 
 
 def test_renovacion_con_propietario_y_limite(cola, monkeypatch):
+    """Prueba: renovacion con propietario y limite."""
     import backend.modulos.orquestacion.almacen as modulo
     reloj = [1000.0]
     monkeypatch.setattr(modulo.time, 'time', lambda: reloj[0])
@@ -82,6 +90,7 @@ def test_renovacion_con_propietario_y_limite(cola, monkeypatch):
 
 
 def test_outbox_atomico_y_consumidor_reiniciable(cola, tmp_path):
+    """Prueba: outbox atomico y consumidor reiniciable."""
     with pytest.raises(RuntimeError):
         with cola.bd.transaccion() as db:
             publicar(db, 'ejemplo', 'x', 'cerebro', {})
@@ -105,6 +114,7 @@ def test_outbox_atomico_y_consumidor_reiniciable(cola, tmp_path):
 
 
 def test_migracion_concurrente_y_rollback(tmp_path):
+    """Prueba: migracion concurrente y rollback."""
     bd = BaseDatos(tmp_path / 'db.db')
     migraciones = ('CREATE TABLE demo(id INTEGER PRIMARY KEY);',)
     with ThreadPoolExecutor(2) as pool:
@@ -118,6 +128,7 @@ def test_migracion_concurrente_y_rollback(tmp_path):
 
 
 def test_respaldo_restaura_cola_y_esquema(cola, tmp_path):
+    """Prueba: respaldo restaura cola y esquema."""
     tarea = cola.crear('operador', NuevaTarea(clave='1'))
     destino = tmp_path / 'respaldo.db'
     manifiesto = respaldar(cola.bd, destino)
@@ -130,6 +141,7 @@ def test_respaldo_restaura_cola_y_esquema(cola, tmp_path):
 
 
 def test_tls_sin_raices_del_sistema_y_sin_downgrade(tmp_path):
+    """Prueba: tls sin raices del sistema y sin downgrade."""
     from sidp.certificados import generar
     from comun.configuracion import Paquete
     pem = generar(tmp_path / 'tls', 'prueba')
@@ -141,6 +153,7 @@ def test_tls_sin_raices_del_sistema_y_sin_downgrade(tmp_path):
 
 
 def test_supervisor_cerebro_y_jitter():
+    """Prueba: supervisor cerebro y jitter."""
     from sidp.supervisor import comando
     assert comando('cerebro')[-2:] == ['cerebro', '--servicio']
     politica = Transporte()
@@ -149,6 +162,7 @@ def test_supervisor_cerebro_y_jitter():
 
 
 def test_sql_exportado_se_puede_instalar(tmp_path):
+    """Prueba: sql exportado se puede instalar."""
     from herramientas.exportar_esquema import generar
     sql = generar()
     with sqlite3.connect(tmp_path / 'nuevo.db') as db:
@@ -158,6 +172,7 @@ def test_sql_exportado_se_puede_instalar(tmp_path):
 
 
 def test_api_infraestructura_y_autorizacion(monkeypatch):
+    """Prueba: api infraestructura y autorizacion."""
     monkeypatch.setenv('SIDP_IDENTIDADES', json.dumps({
         'admin': {'rol': 'admin', 'token': 'admin'}, 'c': {'rol': 'cerebro', 'token': 'c'},
         'a': {'rol': 'agente', 'token': 'a'}}))

@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Ubicacion de datos del nodo (SIDP_HOME, ProgramData o ~/.sidp).
 """Ubicación de datos del nodo. Una sola carpeta por equipo, fuera del ejecutable."""
 import os
 import sys
@@ -19,6 +20,7 @@ def hogar():
 
 
 def carpeta(*partes):
+    """Subcarpeta de SIDP_HOME (se crea si no existe)."""
     ruta = hogar().joinpath(*partes)
     ruta.mkdir(parents=True, exist_ok=True)
     return ruta
@@ -26,6 +28,7 @@ def carpeta(*partes):
 
 def datos_plataforma():
     # SIDP_DATA_DIR se conserva por compatibilidad con el laboratorio.
+    """Carpeta de datos de la plataforma."""
     if os.environ.get('SIDP_DATA_DIR'):
         ruta = Path(os.environ['SIDP_DATA_DIR'])
         ruta.mkdir(parents=True, exist_ok=True)
@@ -34,6 +37,7 @@ def datos_plataforma():
 
 
 def datos_agente():
+    """Carpeta de datos del agente."""
     if os.environ.get('SIDP_AGENTE_DIR'):
         ruta = Path(os.environ['SIDP_AGENTE_DIR'])
         ruta.mkdir(parents=True, exist_ok=True)

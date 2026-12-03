@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Parametros acotados de transporte y cola (sobrescribibles por SIDP_TRANSPORTE / SIDP_COLA) y backoff.
 """Parámetros acotados de transporte y cola. Sobrescritura local por entorno."""
 import os
 import random
@@ -5,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class Transporte(BaseModel):
+    """Tiempos y conexiones del cliente HTTP."""
     model_config = ConfigDict(extra='forbid')
     conexion_s: float = Field(default=3, gt=0, le=30)
     lectura_s: float = Field(default=10, gt=0, le=60)
@@ -14,10 +16,12 @@ class Transporte(BaseModel):
 
     @classmethod
     def cargar(cls):
+        """Lee SIDP_TRANSPORTE (JSON)."""
         return cls.model_validate_json(os.environ.get('SIDP_TRANSPORTE', '{}'))
 
 
 class Cola(BaseModel):
+    """Limites de la cola de tareas."""
     model_config = ConfigDict(extra='forbid')
     pendientes_maximos: int = Field(default=1000, ge=1, le=10000)
     ejecuciones_maximas: int = Field(default=2, ge=1, le=16)
@@ -27,6 +31,7 @@ class Cola(BaseModel):
 
     @classmethod
     def cargar(cls):
+        """Lee SIDP_COLA (JSON)."""
         return cls.model_validate_json(os.environ.get('SIDP_COLA', '{}'))
 
 

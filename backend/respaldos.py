@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Respaldo consistente de SQLite (Backup API) con quick_check, sha256 y manifiesto.
 """Snapshot SQLite consistente mediante Backup API; solo para operador local."""
 import hashlib
 import json
@@ -10,6 +11,7 @@ from pathlib import Path
 
 
 def crear(bd, destino):
+    """Crea un respaldo nuevo (nunca sobrescribe) y su manifiesto; devuelve el manifiesto."""
     destino = Path(destino).resolve()
     manifiesto_ruta = destino.with_suffix(destino.suffix + '.json')
     if destino == Path(bd.ruta).resolve() or destino.exists() or manifiesto_ruta.exists():

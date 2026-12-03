@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Descubrimiento de la plataforma en la LAN por difusion UDP con respuesta firmada HMAC.
 """Descubrimiento de la plataforma en la LAN por difusión UDP.
 
 Solo responde la plataforma que conoce el secreto de la instalación, así un equipo
@@ -17,6 +18,7 @@ registro = logging.getLogger('sidp.descubrimiento')
 
 
 def _datos_respuesta(instalacion, reto, esquema, puerto):
+    """Datos firmados de una respuesta de descubrimiento."""
     return {'instalacion': instalacion, 'reto': reto, 'esquema': esquema, 'puerto': puerto}
 
 
@@ -82,6 +84,7 @@ def destinos_lan():
 
 
 def buscar(paquete, espera=3.0, destinos=None, cualquier_esquema=False):
+    """Difunde una busqueda (por cada red del equipo si no se indican destinos) y devuelve la URL validada, o None."""
     destinos = destinos_lan() if destinos is None else destinos
     reto = secrets.token_hex(16)
     solicitud = json.dumps({'sidp': 'buscar', 'instalacion': paquete.instalacion, 'reto': reto}).encode()
@@ -111,6 +114,7 @@ class Respondedor(threading.Thread):
     """Hilo ligero dentro del proceso de plataforma."""
 
     def __init__(self, paquete, anfitrion='0.0.0.0'):
+        """Abre el socket UDP del puerto de descubrimiento."""
         super().__init__(name='descubrimiento', daemon=True)
         self.paquete = paquete
         self.conexion = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -120,6 +124,7 @@ class Respondedor(threading.Thread):
         self.alto = threading.Event()
 
     def run(self):
+        """Responde busquedas validas hasta detenerse."""
         while not self.alto.is_set():
             try:
                 mensaje, origen = self.conexion.recvfrom(TAMANO)
@@ -135,6 +140,7 @@ class Respondedor(threading.Thread):
                     registro.warning('No se pudo responder a %s: %s', origen, error)
 
     def detener(self):
+        """Detiene el hilo y cierra el socket."""
         self.alto.set()
         self.join(timeout=2)
         self.conexion.close()

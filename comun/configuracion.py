@@ -1,3 +1,4 @@
+# [REVISION 2026-11-27] Configuracion del nodo en JSON atomicos: paquete de instalacion, nodo y credenciales.
 """Configuración del nodo en archivos JSON pequeños, escritos de forma atómica.
 
 Orden de precedencia: argumentos > variables de entorno > archivos en SIDP_HOME >
@@ -19,9 +20,12 @@ PERFILES = {'servidor': ['plataforma', 'agente'], 'estacion': ['agente'], 'coord
 
 
 def escribir_json(ruta, datos, privado=False):
+    """Escritura atomica (archivo .tmp + replace), con permisos 600 si es privado (no Windows)."""
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     temporal = ruta.with_suffix(ruta.suffix + '.tmp')
+    # [REVISION-SEGURIDAD] (baja) El .tmp se escribe con permisos por omision y luego se hace chmod: breve ventana en que
+    # el secreto es legible por otros usuarios. En Windows no se restringe el acceso (ACL heredadas de ProgramData).
     temporal.write_text(json.dumps(datos, indent=2, ensure_ascii=False), encoding='utf-8')
     if privado and os.name != 'nt':
         os.chmod(temporal, 0o600)
@@ -29,6 +33,7 @@ def escribir_json(ruta, datos, privado=False):
 
 
 def leer_json(ruta):
+    """Lee un JSON de configuracion; None si no existe; error si el formato es mas nuevo."""
     ruta = Path(ruta)
     if not ruta.exists():
         return None
@@ -55,17 +60,21 @@ class Paquete:
 
     @property
     def esquema(self):
+        """'https' si hay certificado, si no 'http'."""
         return 'https' if self.certificado else 'http'
 
     def guardar(self, ruta):
+        """Guarda el paquete como privado."""
         escribir_json(ruta, asdict(self), privado=True)
 
     @classmethod
     def desde(cls, datos):
+        """Crea el paquete ignorando claves desconocidas."""
         return cls(**{k: v for k, v in datos.items() if k in cls.__dataclass_fields__})
 
 
 def ruta_paquete():
+    """Ruta de instalacion.json en SIDP_HOME."""
     return rutas.hogar() / 'instalacion.json'
 
 
@@ -94,10 +103,12 @@ class Nodo:
     formato: int = FORMATO
 
     def guardar(self):
+        """Guarda nodo.json."""
         escribir_json(rutas.hogar() / 'nodo.json', asdict(self))
 
     @classmethod
     def cargar(cls):
+        """Carga nodo.json o None."""
         datos = leer_json(rutas.hogar() / 'nodo.json')
         return cls(**{k: v for k, v in datos.items() if k in cls.__dataclass_fields__}) if datos else None
 
@@ -111,16 +122,19 @@ class Credencial:
     formato: int = FORMATO
 
     def guardar(self, rol):
+        """Guarda credenciales/<rol>.json (privado)."""
         escribir_json(rutas.hogar() / 'credenciales' / f'{rol}.json', asdict(self), privado=True)
 
     @classmethod
     def cargar(cls, rol):
+        """Carga la credencial de un rol o None."""
         datos = leer_json(rutas.hogar() / 'credenciales' / f'{rol}.json')
         return cls(**{k: v for k, v in datos.items() if k in cls.__dataclass_fields__}) if datos else None
 
 
 def nombre_equipo():
     # Solo ASCII: el contrato exige [a-z0-9-] (un "Aula-Música" se vuelve "aula-m-sica").
+    """Nombre del host normalizado a [a-z0-9-] (40 max.)."""
     nombre = ''.join(c if c.isascii() and c.isalnum() else '-' for c in socket.gethostname().lower()).strip('-')
     return (nombre or 'equipo')[:40]
 
